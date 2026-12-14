@@ -24,7 +24,7 @@ npm run preview  # serve dist/ locally
 npm run build && npm test   # the tests read the BUILT site, so build first
 ```
 
-`.github/workflows/ci.yml` runs exactly that on every pull request (and on pushes to `main`), as the
+`.github/workflows/ci.yml` runs exactly that on every push and pull request, as the
 **Build and test** check — the one to make required for merging. Plain `node --test`, no framework:
 
 | file | what it checks |
@@ -114,6 +114,7 @@ scripts/
   trim-fonts.py           cuts the font files down to the axes actually used
 .github/
   workflows/
+    ci.yml           every push → npm run build → npm test
     deploy.yml       push to main → npm ci → npm run build → GitHub Pages
 ```
 

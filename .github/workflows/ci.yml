@@ -1,11 +1,10 @@
 name: CI
 
-# Builds the site and runs the test suite on every pull request. Make the
+# Builds the site and runs the test suite on every push and pull request. Make the
 # "Build and test" check required in the branch protection rules for main.
 on:
   pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
