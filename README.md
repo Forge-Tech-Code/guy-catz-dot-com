@@ -3,7 +3,7 @@
 Static marketing site for **Healing Path Rehabilitation** — the practice of Guy H. Catz, PT, DPT. One-on-one
 physical therapy in Los Angeles: at the patient's home, at the West Los Angeles office, or by telehealth.
 
-React 18 + Vite 5 + Tailwind CSS 3, prerendered to static HTML with `vite-react-ssg` and deployed to GitHub Pages.
+React 19 + Vite 8 + Tailwind CSS 3, prerendered to static HTML with `vite-react-ssg` and deployed to GitHub Pages.
 
 ```bash
 npm install
