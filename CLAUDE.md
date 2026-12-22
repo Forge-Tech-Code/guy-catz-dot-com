@@ -24,13 +24,13 @@ npm run preview  # serve dist/ locally
 npm run build && npm test   # the tests read the BUILT site, so build first
 ```
 
-`.github/workflows/ci.yml` runs exactly that on every pull request (and on pushes to `main`), as the
+`.github/workflows/ci.yml` runs exactly that on every push and pull request, as the
 **Build and test** check — the one to make required for merging. Plain `node --test`, no framework:
 
 | file | what it checks |
 |---|---|
-| `tests/general.test.mjs` | the same on every site: title, description, canonical, robots, `lang`, one `h1`, heading order, alt text, duplicate ids, dead `#links`, every local file the HTML or CSS references exists, JSON-LD parses and its `@id`s resolve, Open Graph, `noopener`, robots.txt, sitemap, CNAME, 404 |
-| `tests/browser.test.mjs` | headless Chromium: the page hydrates with no console errors or failed requests, and never scrolls sideways at 320 / 390 / 768 / 1280px |
+| `tests/general.test.mjs` | the same on every site: title, description, canonical, robots, `lang`, one `h1`, heading order, alt text, duplicate ids, dead `#links`, every local file the HTML or CSS references exists, JSON-LD parses and its `@id`s resolve, Open Graph, `noopener`, robots.txt, sitemap, CNAME, 404, unique titles and descriptions, links to the site's own full address |
+| `tests/browser.test.mjs` | headless Chromium: the page hydrates with no console errors or failed requests, and never scrolls sideways at 320 / 390 / 768 / 1280px, and axe finds no serious accessibility problem (`axeOff` in `site.config.mjs` lists rules switched off, with the reason) |
 | `tests/page.test.mjs` | this site's own rules, most of them from this file — see the test names |
 | `tests/site.config.mjs` | the only per-site input to the two shared files: origin, pages, languages |
 | `tests/lib.mjs` | helpers: load a built page as a DOM (`linkedom`), read JSON-LD, serve `dist/` |
