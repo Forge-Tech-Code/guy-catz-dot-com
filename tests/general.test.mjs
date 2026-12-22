@@ -1,6 +1,9 @@
 // General checks that apply to any static page: SEO basics, accessibility
 // basics, broken links and assets, structured data, robots and sitemap.
 // What differs per site (domain, pages, languages) is in site.config.mjs.
+// Per page, `minText`, `minDescription` and `jsonLd: false` relax a check. An
+// empty `origin` (no domain yet) skips the checks that need one.
+// This file, browser.test.mjs and lib.mjs are the same in every site's repo.
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,6 +13,7 @@ import {
   site, DIST, loadPage, pageUrl, jsonLdBlocks, graphNodes, textOf, localTarget, isFile, cssFiles,
 } from './lib.mjs'
 
+const noDomain = !site.origin && 'no domain chosen yet'
 const meta = (document, name) => document.querySelector(`meta[name="${name}"]`)?.getAttribute('content')
 const prop = (document, name) => document.querySelector(`meta[property="${name}"]`)?.getAttribute('content')
 
@@ -21,7 +25,7 @@ for (const page of site.pages) {
       const body = document.querySelector('body')
       assert.ok(body, 'no <body>')
       // Prerendered: the text is in the HTML, not waiting on JavaScript.
-      assert.ok(textOf(body).length > 1500, `only ${textOf(body).length} characters of text in the prerendered body`)
+      assert.ok(textOf(body).length > (page.minText ?? 1500), `only ${textOf(body).length} characters of text in the prerendered body`)
     })
 
     test('02 <html lang> is set to the page language', () => {
@@ -46,10 +50,10 @@ for (const page of site.pages) {
       const all = document.querySelectorAll('meta[name="description"]')
       assert.equal(all.length, 1, `${all.length} meta descriptions`)
       const d = all[0].getAttribute('content') ?? ''
-      assert.ok(d.length >= 50 && d.length <= 165, `description is ${d.length} chars`)
+      assert.ok(d.length >= (page.minDescription ?? 50) && d.length <= 165, `description is ${d.length} chars`)
     })
 
-    test('06 exactly one canonical, absolute, pointing at this page', () => {
+    test('06 exactly one canonical, absolute, pointing at this page', { skip: noDomain }, () => {
       const all = document.querySelectorAll('link[rel="canonical"]')
       assert.equal(all.length, 1, `${all.length} canonical links`)
       assert.equal(all[0].getAttribute('href'), pageUrl(page.path))
@@ -95,7 +99,7 @@ for (const page of site.pages) {
 
     test('12 every in-page #link points at an element that exists', () => {
       for (const a of document.querySelectorAll('a[href^="#"]')) {
-        const id = a.getAttribute('href').slice(1)
+        const id = decodeURIComponent(a.getAttribute('href').slice(1))
         if (!id) continue
         assert.ok(document.getElementById(id), `link to #${id} ("${textOf(a)}") has no target`)
       }
@@ -119,7 +123,7 @@ for (const page of site.pages) {
 
     test('14 JSON-LD parses, uses schema.org, and every @id it references is defined', () => {
       const blocks = jsonLdBlocks(document)
-      assert.ok(blocks.length > 0, 'no JSON-LD on the page')
+      if (page.jsonLd !== false) assert.ok(blocks.length > 0, 'no JSON-LD on the page')
       for (const b of blocks) assert.match(b['@context'], /^https:\/\/schema\.org\/?$/)
       const nodes = graphNodes(document)
       const defined = new Set(nodes.map((n) => n['@id']).filter(Boolean))
@@ -136,7 +140,7 @@ for (const page of site.pages) {
       assert.deepEqual(dangling, [], `references to undefined @ids: ${dangling.join(', ')}`)
     })
 
-    test('15 Open Graph and Twitter card are complete, and the image exists', () => {
+    test('15 Open Graph and Twitter card are complete, and the image exists', { skip: noDomain }, () => {
       for (const p of ['og:title', 'og:description', 'og:type', 'og:url', 'og:image']) {
         assert.ok(prop(document, p), `missing ${p}`)
       }
@@ -164,30 +168,34 @@ for (const page of site.pages) {
 }
 
 describe('general: site files', () => {
-  const host = new URL(site.origin).host
-
-  test('18 robots.txt allows crawling and names the sitemap', () => {
+  test('18 robots.txt allows crawling and names the sitemap', { skip: noDomain }, () => {
     const robots = readFileSync(path.join(DIST, 'robots.txt'), 'utf8')
     assert.doesNotMatch(robots, /^Disallow:\s*\/\s*$/m, 'robots.txt disallows the whole site')
     assert.match(robots, new RegExp(`^Sitemap:\\s*${site.origin.replace(/\./g, '\\.')}/sitemap\\.xml\\s*$`, 'm'))
   })
 
-  test('19 sitemap lists exactly the indexable pages, with valid lastmod dates', () => {
-    const xml = readFileSync(path.join(DIST, 'sitemap.xml'), 'utf8')
+  test('19 sitemap lists exactly the indexable pages, with valid lastmod dates', { skip: noDomain }, () => {
+    let xml = readFileSync(path.join(DIST, 'sitemap.xml'), 'utf8')
     const { document } = parseHTML(xml)
-    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim()).sort()
+    let locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim())
+    // A sitemap index (Hugo, one per language) lists sitemaps: read those.
+    if (xml.includes('<sitemapindex')) {
+      xml = locs.map((l) => readFileSync(path.join(DIST, new URL(l).pathname), 'utf8')).join('')
+      locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim())
+    }
+    locs.sort()
     const expected = site.pages.filter((p) => p.indexable).map((p) => pageUrl(p.path)).sort()
     assert.deepEqual(locs, expected)
     const today = new Date().toISOString().slice(0, 10)
     for (const m of xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)) {
-      assert.match(m[1], /^\d{4}-\d{2}-\d{2}$/)
-      assert.ok(m[1] <= today, `lastmod ${m[1]} is in the future`)
+      assert.match(m[1], /^\d{4}-\d{2}-\d{2}(T[\d:]+([+-]\d{2}:\d{2}|Z))?$/)
+      assert.ok(m[1].slice(0, 10) <= today, `lastmod ${m[1]} is in the future`)
     }
     assert.ok(document, 'sitemap.xml does not parse')
   })
 
-  test('20 CNAME holds the bare production domain', () => {
-    assert.equal(readFileSync(path.join(DIST, 'CNAME'), 'utf8').trim(), host)
+  test('20 CNAME holds the bare production domain', { skip: noDomain || (site.cname === false && 'the domain is set in the repo settings') }, () => {
+    assert.equal(readFileSync(path.join(DIST, 'CNAME'), 'utf8').trim(), new URL(site.origin).host)
   })
 
   test('21 every url() in the built CSS points at a file that exists', () => {
@@ -209,5 +217,30 @@ describe('general: site files', () => {
     const { document } = parseHTML(readFileSync(path.join(DIST, '404.html'), 'utf8'))
     assert.match(document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? '', /noindex/)
     assert.equal(document.querySelector('meta[http-equiv="refresh" i]'), null, 'a redirect turns the 404 into a soft 404')
+  })
+
+  test('25 no two indexable pages in a language share a title or a description', () => {
+    const seen = new Map()
+    for (const p of site.pages.filter((p) => p.indexable)) {
+      const { document } = loadPage(p.path)
+      for (const v of [textOf(document.querySelector('head title')), meta(document, 'description')]) {
+        const key = `${p.lang}: ${v}`
+        assert.ok(!seen.has(key), `${p.path} and ${seen.get(key)} share "${v}"`)
+        seen.set(key, p.path)
+      }
+    }
+  })
+
+  test('26 every link to this site by its full address leads to a page that exists', { skip: noDomain }, () => {
+    for (const p of site.pages) {
+      for (const a of loadPage(p.path).document.querySelectorAll('a[href]')) {
+        const href = a.getAttribute('href')
+        if (!href.startsWith(site.origin + '/') && href !== site.origin) continue
+        const { pathname, search, hash } = new URL(href)
+        const file = localTarget('/', pathname + search + hash)
+        // A folder without its slash is fine: the host redirects it.
+        assert.ok(isFile(file) || isFile(path.join(file, 'index.html')), `${p.path} links to ${href}, which is not in the build`)
+      }
+    }
   })
 })

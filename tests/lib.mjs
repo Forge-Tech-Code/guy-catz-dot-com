@@ -8,10 +8,10 @@ import { parseHTML } from 'linkedom'
 import { site } from './site.config.mjs'
 
 export { site }
-export const DIST = path.resolve('dist')
+export const DIST = path.resolve(site.dist ?? 'dist')
 
 if (!existsSync(path.join(DIST, 'index.html'))) {
-  throw new Error('dist/index.html not found — run `npm run build` before `npm test`.')
+  throw new Error(`${DIST}/index.html not found — run \`npm run build\` before \`npm test\`.`)
 }
 
 /** Path of a page's built file, e.g. '/hr/' -> dist/hr/index.html */
@@ -71,8 +71,7 @@ export const isFile = (p) => existsSync(p) && statSync(p).isFile()
 
 /** Every built CSS file. */
 export function cssFiles() {
-  const dir = path.join(DIST, 'assets')
-  return readdirSync(dir).filter((f) => f.endsWith('.css')).map((f) => path.join(dir, f))
+  return readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => path.join(DIST, f))
 }
 
 /** Serve dist/ on a random local port, for the browser tests. */

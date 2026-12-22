@@ -207,4 +207,73 @@ describe('page: Healing Path in the browser', () => {
     await answer.waitFor({ state: 'hidden' })
     await page.close()
   })
+
+  /** The page with the contact form filled in. Web3Forms is faked: `sent` collects what would have gone out. */
+  async function filledForm(reply) {
+    const page = await browser.newPage()
+    const sent = []
+    await page.route('**/*', (r) => {
+      const url = r.request().url()
+      if (url.startsWith(server.origin)) return r.continue()
+      if (url !== 'https://api.web3forms.com/submit') return r.abort()
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers })
+      sent.push(r.request().postDataJSON())
+      return r.fulfill({ json: reply, headers })
+    })
+    await page.goto(server.origin + '/', { waitUntil: 'networkidle' })
+    await page.fill('#cf-name', 'Test Person')
+    await page.fill('#cf-email', 'test@example.com')
+    await page.fill('#cf-concern', 'A stiff shoulder')
+    await page.check('input[name="preferred"][value="Email"]')
+    return { page, sent, send: () => page.click('form button[type="submit"]') }
+  }
+
+  test('P18 the contact form sends what was typed, once, and says thank you', async () => {
+    const { page, sent, send } = await filledForm({ success: true })
+    await send()
+    await page.getByRole('status').getByText('Your message has been sent').waitFor()
+    await page.close()
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].access_key, info.web3formsKey)
+    assert.equal(sent[0]['Full name'], 'Test Person')
+    assert.equal(sent[0].replyto, 'test@example.com')
+    assert.equal(sent[0]['Primary area of concern'], 'A stiff shoulder')
+  })
+
+  test('P19 when sending fails, the form says so and keeps what was typed', async () => {
+    const { page, send } = await filledForm({ success: false, message: 'no' })
+    await send()
+    await page.getByText('your message was not sent').waitFor()
+    assert.equal(await page.inputValue('#cf-concern'), 'A stiff shoulder')
+    await page.close()
+  })
+
+  test('P20 the phone number is required only for someone who wants a call, and a bot sends nothing', async () => {
+    const { page, sent, send } = await filledForm({ success: true })
+    await page.check('input[name="preferred"][value="Phone"]')
+    await send()
+    assert.ok(await page.locator('#cf-phone').evaluate((el) => el.validity.valueMissing))
+    await page.check('input[name="preferred"][value="Email"]')
+    await page.locator('input[name="botcheck"]').evaluate((el) => { el.checked = true })
+    await send()
+    await page.waitForTimeout(300)
+    await page.close()
+    assert.deepEqual(sent, [])
+  })
+
+  test('P21 the Services submenu opens from the keyboard, and its links work', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    await page.route('**/*', (r) => (r.request().url().startsWith(server.origin) ? r.continue() : r.abort()))
+    await page.goto(server.origin + '/', { waitUntil: 'networkidle' })
+    const child = page.locator('header nav li a').first()
+    await child.waitFor({ state: 'hidden' })
+    await page.locator('header nav a[aria-haspopup]').focus()
+    await child.waitFor({ state: 'visible' })
+    await page.keyboard.press('Tab')
+    assert.ok(await child.evaluate((el) => el === document.activeElement), 'Tab does not reach the submenu')
+    await page.keyboard.press('Enter')
+    assert.equal(new URL(page.url()).hash, await child.getAttribute('href'))
+    await page.close()
+  })
 })

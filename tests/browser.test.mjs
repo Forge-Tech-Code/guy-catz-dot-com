@@ -3,8 +3,11 @@
 // depends on the network and only this site's own code can fail it.
 import { test, describe, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { site, serveDist } from './lib.mjs'
+
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 
 let server
 let browser
@@ -20,12 +23,17 @@ after(async () => {
   await server?.close()
 })
 
-async function open(urlPath, width) {
-  const page = await browser.newPage({ viewport: { width, height: 800 } })
+async function open(urlPath, width, colorScheme = 'light') {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme })
   const problems = []
-  await page.route('**/*', (route) =>
-    route.request().url().startsWith(server.origin) ? route.continue() : route.abort(),
-  )
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin === server.origin) return route.continue()
+    if (url.origin !== site.origin) return route.abort()
+    // A file named by the site's full address (Hugo does this): serve the build's copy.
+    const response = await route.fetch({ url: server.origin + url.pathname })
+    return route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } })
+  })
   page.on('pageerror', (e) => problems.push(`uncaught: ${e.message}`))
   page.on('console', (m) => {
     // Blocked third-party requests log "Failed to load resource"; local
@@ -33,7 +41,7 @@ async function open(urlPath, width) {
     if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`console: ${m.text()}`)
   })
   page.on('response', (r) => {
-    if (r.url().startsWith(server.origin) && r.status() >= 400) problems.push(`${r.status()} ${r.url()}`)
+    if ([server.origin, site.origin].includes(new URL(r.url()).origin) && r.status() >= 400) problems.push(`${r.status()} ${r.url()}`)
   })
   await page.goto(server.origin + urlPath, { waitUntil: 'networkidle' })
   return { page, problems }
@@ -74,5 +82,25 @@ for (const p of site.pages) {
         assert.ok(overflow.by <= 0, `page scrolls sideways by ${overflow.by}px; widest: ${overflow.culprits.join(' ')}`)
       })
     }
+
+    test('27 axe finds no serious accessibility problem, on a phone or a desktop, light or dark', async () => {
+      const found = []
+      for (const [width, scheme] of [[390, 'light'], [1280, 'light'], [1280, 'dark']]) {
+        const { page } = await open(p.path, width, scheme)
+        // End every animation: text that is still fading in has no real contrast.
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' })
+        await page.addScriptTag({ path: AXE })
+        const violations = await page.evaluate(async (off) => {
+          const rules = Object.fromEntries(off.map((id) => [id, { enabled: false }]))
+          return (await window.axe.run(document, { resultTypes: ['violations'], rules })).violations
+        }, Object.keys(site.axeOff ?? {}))
+        await page.close()
+        for (const v of violations.filter((v) => ['serious', 'critical'].includes(v.impact))) {
+          found.push(`${width}px ${scheme} ${v.id}: ${v.nodes.slice(0, 4).map((n) => n.target.join(' ')).join(' | ')} (${v.nodes.length}) ${v.nodes[0].any[0]?.message ?? v.help}`)
+        }
+      }
+      assert.deepEqual(found, [])
+    })
   })
 }
