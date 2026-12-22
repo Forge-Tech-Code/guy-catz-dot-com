@@ -595,7 +595,7 @@ photo becomes a small ladder of files, not one file.
 ## Deployment
 
 - **GitHub Pages**: push to `main` triggers `.github/workflows/deploy.yml`
-  - Actions pinned to exact versions: `checkout@v7.0.1`, `setup-node@v7.2.0`, `configure-pages@v6.0.0`, `upload-pages-artifact@v5.0.0`, `deploy-pages@v5.0.1`
+  - Actions pinned to exact versions: `checkout@v7.0.1`, `setup-node@v7.2.0`, `configure-pages@v6.0.0`, `upload-pages-artifact@v5.0.1`, `deploy-pages@v5.0.1`
   - Node from `.nvmrc` (26 — the newest line; `engines` says the same), `npm ci`, `npm run build`, artifact from `dist/`
   - Enable at: Settings → Pages → Source → GitHub Actions
   - **`base` is `./`** — a relative base, so the same build works both at a custom-domain root (`guycatz.com/`) and under project pages (`xarlos89.github.io/guy-catz-dot-com/`). This is why the `@font-face` `url()`s are `../fonts/…` (the CSS lands in `/assets/`) and the `index.html` preloads are `./fonts/…`. **Absolute `/…` asset paths silently 404 under the sub-path** — keep new references relative. The photography did exactly this and 404'd on the `github.io` URL; everything in `public/` now goes through `asset()` / `responsivePhoto()` in `src/images.js`, which emit `./images/…`. Note `import.meta.env.BASE_URL` is **not** the fix — Vite resolves it to `/` for a relative base
