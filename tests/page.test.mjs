@@ -124,9 +124,10 @@ describe('page: Healing Path', () => {
   })
 
   test('P11 opening hours agree between siteInfo.js, the page and the JSON-LD', () => {
-    assert.ok(pageText.includes(norm(info.hours)), `"${info.hours}" not on the page`)
+    for (const h of [info.hours, info.officeHours]) assert.ok(pageText.includes(norm(h)), `"${h}" not on the page`)
+    // The schema carries the office's hours, not the general ones. See siteInfo.js.
     const spec = nodeOfType(document, 'PhysicalTherapy').openingHoursSpecification
-    assert.deepEqual(spec.map((s) => [s.dayOfWeek, s.opens, s.closes]), [[['Monday', 'Tuesday', 'Wednesday', 'Thursday'], '08:00', '18:00']])
+    assert.deepEqual(spec.map((s) => [s.dayOfWeek, s.opens, s.closes]), [[['Tuesday', 'Wednesday', 'Sunday'], '08:00', '11:00']])
   })
 
   test('P12 every specialty in "Experienced in" is in the JSON-LD availableService', () => {
