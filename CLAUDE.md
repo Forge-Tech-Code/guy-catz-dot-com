@@ -114,6 +114,7 @@ scripts/
   trim-fonts.py           cuts the font files down to the axes actually used
 .github/
   workflows/
+    ci.yml           every push → npm run build → npm test
     deploy.yml       push to main → npm ci → npm run build → GitHub Pages
 ```
 

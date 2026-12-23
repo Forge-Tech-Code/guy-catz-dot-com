@@ -9,6 +9,7 @@ React 19 + Vite 8 + Tailwind CSS 3, prerendered to static HTML with `vite-react-
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # → dist/
+npm test         # checks dist/, so build first
 npm run preview  # serve dist/ locally
 ```
 
